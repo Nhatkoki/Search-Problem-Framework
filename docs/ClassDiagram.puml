@@ -1,0 +1,414 @@
+@startuml SearchFrameworkLean
+title Search Problem Framework - Lean Class Diagram
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam nodesep 20
+skinparam ranksep 30
+skinparam packagePadding 12
+scale max 4096 width
+
+' =========================================================
+' 1. EXCEPTIONS (1 gốc + 2 con — đủ Checklist Bài 10)
+' =========================================================
+package "exceptions" {
+    class SearchError <<Exception>>
+    class InvalidProblemError
+    class SearchLimitError
+
+    InvalidProblemError --|> SearchError
+    SearchLimitError --|> SearchError
+}
+
+' =========================================================
+' 2. CORE (Lớp lõi, Special Methods, Mixin)
+' =========================================================
+package "core" {
+    abstract class JsonExportMixin <<Mixin>> {
+        {abstract} +to_dict() : dict[str, object]
+        +to_json(filepath: Path) : None
+    }
+
+    class GridPosition <<frozen dataclass>> {
+        +row : int
+        +col : int
+        +__add__(other: GridPosition) : GridPosition
+        +__sub__(other: GridPosition) : GridPosition
+        +__str__() : str
+    }
+
+    class SearchStep<S, A> <<frozen dataclass>> {
+        +state : S
+        +action : A | None
+        +step_cost : float
+    }
+
+    class SearchNode<S, A> {
+        -_state : S
+        -_parent : SearchNode[S, A] | None
+        -_action : A | None
+        -_path_cost : float
+        -_depth : int
+        +state : S <<property>>
+        +path_cost : float <<property>>
+        +depth : int <<property>>
+        +reconstruct_steps() : tuple[SearchStep[S, A], ...]
+        +__lt__(other: SearchNode[S, A]) : bool
+        +__eq__(other: object) : bool
+        +__hash__() : int
+        +__repr__() : str
+    }
+
+    abstract class BaseResult <<ABC>> {
+        +algorithm_name : str
+        +success : bool
+        +nodes_expanded : int
+        +elapsed_time : float
+        {abstract} +to_dict() : dict[str, object]
+    }
+
+    class SearchResult<S, A> <<dataclass>> {
+        +steps : tuple[SearchStep[S, A], ...]
+        +total_cost : float
+        +explored_trace : tuple[S, ...]
+        +__len__() : int
+        +__iter__() : Iterator[SearchStep[S, A]]
+        +__contains__(state: S) : bool
+        +to_dict() : dict[str, object]
+    }
+
+    class OptimizationResult<S> <<dataclass>> {
+        +best_state : S
+        +best_cost : float
+        +cost_history : tuple[float, ...]
+        +to_dict() : dict[str, object]
+    }
+
+    class GameSearchResult<A> <<dataclass>> {
+        +best_action : A | None
+        +utility_value : float
+        +to_dict() : dict[str, object]
+    }
+
+    BaseResult --|> JsonExportMixin
+    SearchResult --|> BaseResult
+    OptimizationResult --|> BaseResult
+    GameSearchResult --|> BaseResult
+
+    SearchNode "0..*" --> "0..1" SearchNode : parent
+    SearchResult "1" *-- "0..*" SearchStep : owns steps
+    SearchNode ..> SearchStep : <<create>>
+}
+
+' =========================================================
+' 3. PROBLEMS & HEURISTICS (3 bài toán + 1 game + 4 heuristic)
+' =========================================================
+package "problems" {
+    abstract class SearchProblem<S, A> <<ABC>> {
+        #_initial_state : S
+        +initial_state : S <<property>>
+        {abstract} +actions(state: S) : Iterable[A]
+        {abstract} +result(state: S, action: A) : S
+        {abstract} +is_goal(state: S) : bool
+        +step_cost(state: S, action: A, next_state: S) : float
+    }
+
+    interface OptimizationProblem<S> <<Protocol>> {
+        +initial_state : S <<property>>
+        +neighbors(state: S) : Iterable[S]
+        +evaluate(state: S) : float
+        +random_state(rng: Random) : S
+    }
+
+    abstract class AdversarialGame<S, A> <<ABC>> {
+        #_initial_state : S
+        +initial_state : S <<property>>
+        {abstract} +current_player(state: S) : int
+        {abstract} +actions(state: S) : Iterable[A]
+        {abstract} +result(state: S, action: A) : S
+        {abstract} +is_terminal(state: S) : bool
+        {abstract} +utility(state: S, player: int) : float
+    }
+
+    interface Heuristic<S, P> <<Protocol>> {
+        +__call__(state: S, problem: P) : float
+    }
+
+    class MazeProblem {
+        -_grid : tuple[tuple[str, ...], ...]
+        -_goal : GridPosition
+        +goal : GridPosition <<property>>
+        {static} +from_file(filepath: Path) : MazeProblem
+        {static} +from_json(filepath: Path) : MazeProblem
+        +to_dict() : dict[str, object]
+        +actions(state: GridPosition) : Iterable[str]
+        +result(state: GridPosition, action: str) : GridPosition
+        +is_goal(state: GridPosition) : bool
+    }
+
+    class EightPuzzleProblem {
+        -_goal_board : tuple[int, ...]
+        +goal_board : tuple[int, ...] <<property>>
+        {static} +from_file(filepath: Path) : EightPuzzleProblem
+        +actions(state: tuple[int, ...]) : Iterable[str]
+        +result(state: tuple[int, ...], action: str) : tuple[int, ...]
+        +is_goal(state: tuple[int, ...]) : bool
+    }
+
+    class TSPProblem {
+        -_distances : tuple[tuple[float, ...], ...]
+        {static} +from_csv(filepath: Path) : TSPProblem
+        +actions(state: tuple[int, ...]) : Iterable[int]
+        +result(state: tuple[int, ...], action: int) : tuple[int, ...]
+        +is_goal(state: tuple[int, ...]) : bool
+        +step_cost(state: tuple[int, ...], action: int, next_state: tuple[int, ...]) : float
+    }
+
+    class TSPLocalProblem {
+        -_distances : tuple[tuple[float, ...], ...]
+        +initial_state : tuple[int, ...] <<property>>
+        {static} +from_csv(filepath: Path) : TSPLocalProblem
+        +neighbors(state: tuple[int, ...]) : Iterable[tuple[int, ...]]
+        +evaluate(state: tuple[int, ...]) : float
+        +random_state(rng: Random) : tuple[int, ...]
+    }
+
+    class TicTacToeGame {
+        -_size : int
+        +current_player(state: tuple[str, ...]) : int
+        +actions(state: tuple[str, ...]) : Iterable[int]
+        +result(state: tuple[str, ...], action: int) : tuple[str, ...]
+        +is_terminal(state: tuple[str, ...]) : bool
+        +utility(state: tuple[str, ...], player: int) : float
+    }
+
+    class ManhattanGridHeuristic {
+        +__call__(state: GridPosition, problem: MazeProblem) : float
+    }
+    class EuclideanGridHeuristic {
+        +__call__(state: GridPosition, problem: MazeProblem) : float
+    }
+    class MisplacedTilesHeuristic {
+        +__call__(state: tuple[int, ...], problem: EightPuzzleProblem) : float
+    }
+    class ManhattanPuzzleHeuristic {
+        +__call__(state: tuple[int, ...], problem: EightPuzzleProblem) : float
+    }
+
+    MazeProblem --|> SearchProblem
+    MazeProblem --|> JsonExportMixin
+    EightPuzzleProblem --|> SearchProblem
+    TSPProblem --|> SearchProblem
+    TSPLocalProblem ..|> OptimizationProblem
+    TicTacToeGame --|> AdversarialGame
+
+    MazeProblem "0..*" -left-> "2" GridPosition : start & goal
+
+    ManhattanGridHeuristic ..|> Heuristic
+    EuclideanGridHeuristic ..|> Heuristic
+    MisplacedTilesHeuristic ..|> Heuristic
+    ManhattanPuzzleHeuristic ..|> Heuristic
+}
+
+' =========================================================
+' 4. ALGORITHMS (Template Method + Strategy Frontier)
+' =========================================================
+package "algorithms" {
+    interface Frontier<S, A> <<Protocol>> {
+        +push(node: SearchNode[S, A]) : None
+        +pop() : SearchNode[S, A]
+        +__len__() : int
+        +__bool__() : bool
+    }
+
+    class FIFOFrontier<S, A> {
+        -_queue : deque[SearchNode[S, A]]
+        +push(node: SearchNode[S, A]) : None
+        +pop() : SearchNode[S, A]
+        +__len__() : int
+        +__bool__() : bool
+    }
+
+    class LIFOFrontier<S, A> {
+        -_stack : list[SearchNode[S, A]]
+        +push(node: SearchNode[S, A]) : None
+        +pop() : SearchNode[S, A]
+        +__len__() : int
+        +__bool__() : bool
+    }
+
+    class PriorityFrontier<S, A> {
+        -_heap : list[tuple[float, int, SearchNode[S, A]]]
+        -_counter : int
+        -_key_fn : Callable[[SearchNode[S, A]], float]
+        +push(node: SearchNode[S, A]) : None
+        +pop() : SearchNode[S, A]
+        +__len__() : int
+        +__bool__() : bool
+    }
+
+    FIFOFrontier ..|> Frontier
+    LIFOFrontier ..|> Frontier
+    PriorityFrontier ..|> Frontier
+
+    abstract class SearchAlgorithm<P, R> <<ABC>> {
+        {static} +total_runs : int
+        #_max_steps : int
+        +max_steps : int <<property>>
+        {abstract} +name() : str
+        +solve(problem: P) : R
+        {abstract} #_execute(problem: P) : R
+    }
+
+    abstract class GraphSearch<S, A, P> <<ABC>> {
+        #_execute(problem: P) : SearchResult[S, A]
+        +step_solve(problem: P) : Iterator[SearchNode[S, A]]
+        {abstract} #_create_frontier(problem: P) : Frontier[S, A]
+    }
+
+    class BFSSearch<S, A> {
+        +name() : str
+        #_create_frontier(problem: SearchProblem[S, A]) : Frontier[S, A]
+    }
+    class DFSSearch<S, A> {
+        +name() : str
+        #_create_frontier(problem: SearchProblem[S, A]) : Frontier[S, A]
+    }
+    class UCSSearch<S, A> {
+        +name() : str
+        #_create_frontier(problem: SearchProblem[S, A]) : Frontier[S, A]
+    }
+    class AStarSearch<S, A, P> {
+        -_heuristic : Heuristic[S, P]
+        +name() : str
+        #_create_frontier(problem: P) : Frontier[S, A]
+    }
+
+    abstract class LocalSearch<S> <<ABC>> {
+        #_seed : int | None
+        {abstract} #_execute(problem: OptimizationProblem[S]) : OptimizationResult[S]
+    }
+    class HillClimbingSearch<S> {
+        -_max_restarts : int
+        +name() : str
+        #_execute(problem: OptimizationProblem[S]) : OptimizationResult[S]
+    }
+    class SimulatedAnnealingSearch<S> {
+        -_schedule : Callable[[int], float]
+        +name() : str
+        #_execute(problem: OptimizationProblem[S]) : OptimizationResult[S]
+    }
+
+    abstract class AdversarialSearch<S, A> <<ABC>> {
+        #_max_depth : int
+        +max_depth : int <<property>>
+        {abstract} #_execute(game: AdversarialGame[S, A]) : GameSearchResult[A]
+    }
+    class MinimaxSearch<S, A> {
+        +name() : str
+        #_execute(game: AdversarialGame[S, A]) : GameSearchResult[A]
+    }
+    class AlphaBetaSearch<S, A> {
+        +name() : str
+        #_execute(game: AdversarialGame[S, A]) : GameSearchResult[A]
+    }
+
+    GraphSearch --|> SearchAlgorithm
+    LocalSearch --|> SearchAlgorithm
+    AdversarialSearch --|> SearchAlgorithm
+
+    BFSSearch --|> GraphSearch
+    DFSSearch --|> GraphSearch
+    UCSSearch --|> GraphSearch
+    AStarSearch --|> GraphSearch
+
+    HillClimbingSearch --|> LocalSearch
+    SimulatedAnnealingSearch --|> LocalSearch
+
+    MinimaxSearch --|> AdversarialSearch
+    AlphaBetaSearch --|> AdversarialSearch
+
+    AStarSearch "0..*" -down-> "1" Heuristic : evaluates with
+    GraphSearch ..> Frontier : <<create>>
+    GraphSearch .down.> SearchProblem : <<use>>
+    GraphSearch .down.> SearchResult : <<create>>
+    LocalSearch .down.> OptimizationProblem : <<use>>
+    LocalSearch .down.> OptimizationResult : <<create>>
+    AdversarialSearch .down.> AdversarialGame : <<use>>
+    AdversarialSearch .down.> GameSearchResult : <<create>>
+}
+
+' =========================================================
+' 5. ORCHESTRATION & VISUALIZATION
+' =========================================================
+package "orchestration" {
+    class SearchTimer <<ContextManager>> {
+        -_start : float
+        -_elapsed : float
+        +elapsed : float <<property>>
+        +__enter__() : SearchTimer
+        +__exit__(exc_type, exc_val, exc_tb) : None
+    }
+
+    class SearchSolver<P, R> {
+        -_algorithms : list[SearchAlgorithm[P, R]]
+        +algorithms : list[SearchAlgorithm[P, R]] <<property>>
+        +add_algorithm(algo: SearchAlgorithm[P, R]) : None
+        +run(problem: P, algo: SearchAlgorithm[P, R]) : R
+        +compare(problem: P) : list[R]
+        {static} +export_csv(filepath: Path, results: Sequence[BaseResult]) : None
+    }
+
+    SearchSolver "1" o-down- "0..*" SearchAlgorithm : manages
+    SearchSolver ..> SearchTimer : <<use>>
+    SearchSolver .down.> BaseResult : <<use>>
+}
+
+package "visualization" {
+    class SearchVisualizer {
+        +plot_maze_search(problem: MazeProblem, result: SearchResult[GridPosition, str], save_path: Path | None) : None
+        +plot_comparison(results: Sequence[BaseResult], save_path: Path | None) : None
+    }
+
+    SearchVisualizer ..> MazeProblem : <<use>>
+    SearchVisualizer ..> BaseResult : <<use>>
+}
+
+' =========================================================
+' LAYOUT HINTS (xếp gọn 3 tầng, không vượt quá 4096px)
+' =========================================================
+' Tầng trên -> giữa -> dưới
+SearchTimer -[hidden]down-> SearchError
+SearchSolver -[hidden]right-> SearchVisualizer
+SearchVisualizer -[hidden]down-> LocalSearch
+
+' Gom algorithms nằm ngay trên problems
+SearchAlgorithm -[hidden]down-> SearchProblem
+FIFOFrontier -[hidden]down-> SearchResult
+BFSSearch -[hidden]down-> SearchProblem
+AStarSearch -[hidden]down-> Heuristic
+HillClimbingSearch -[hidden]down-> OptimizationProblem
+MinimaxSearch -[hidden]down-> AdversarialGame
+
+' Nội bộ core: xếp dọc gọn
+JsonExportMixin -[hidden]down-> BaseResult
+OptimizationResult -[hidden]down-> SearchNode
+GameSearchResult -[hidden]down-> SearchStep
+SearchNode -[hidden]down-> GridPosition
+
+' Nội bộ algorithms: xếp dọc 2 hàng trong từng nhóm
+FIFOFrontier -[hidden]down-> LIFOFrontier
+LIFOFrontier -[hidden]down-> PriorityFrontier
+BFSSearch -[hidden]down-> DFSSearch
+UCSSearch -[hidden]down-> AStarSearch
+HillClimbingSearch -[hidden]down-> SimulatedAnnealingSearch
+MinimaxSearch -[hidden]down-> AlphaBetaSearch
+
+' Nội bộ problems: xếp dọc gọn
+MazeProblem -[hidden]down-> EightPuzzleProblem
+TSPProblem -[hidden]down-> TSPLocalProblem
+ManhattanGridHeuristic -[hidden]down-> EuclideanGridHeuristic
+MisplacedTilesHeuristic -[hidden]down-> ManhattanPuzzleHeuristic
+
+@enduml
