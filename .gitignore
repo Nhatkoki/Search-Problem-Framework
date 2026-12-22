@@ -225,3 +225,5 @@ __marimo__/
 
 # Tai lieu noi bo
 private_doc/
+
+.vscode/
