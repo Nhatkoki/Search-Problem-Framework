@@ -1,0 +1,154 @@
+import time
+from abc import ABC, abstractmethod
+from collections.abc import Iterator
+
+from search_framework.algorithms.frontier import Frontier
+from search_framework.core.models import SearchNode, SearchResult
+
+
+class SearchAlgorithm[P,R](ABC):
+    total_runs: int = 0
+
+    def __init__(self, max_steps: int) -> None:
+        if max_steps <= 0:
+            raise ValueError("max_steps must be positive.")
+        self._max_steps = max_steps
+
+    @property
+    def max_steps(self) -> int:
+        """
+        Property - getter method for max_steps attribute.
+
+        Args:
+            None
+
+        Returns:
+            max_steps (int): maximum number of steps
+
+        """
+        return self._max_steps
+
+    @abstractmethod
+    def name(self) -> str:
+        """Returns the name of the search algorithm."""
+        pass
+
+    def solve(self, problem: P) -> R:
+        """
+        Executes the search algorithm and tracks the number of problems solved.
+
+        Args:
+            problem (P): the problem needs to be solved
+
+        Returns:
+            solution (R): the solution
+
+        """
+        SearchAlgorithm.total_runs += 1
+        return self._execute(problem)
+
+    @abstractmethod
+    def _execute(self, problem: P) -> R:
+        """Solves the problem using search algorithm."""
+        pass
+
+
+class GraphSearch[S, A, P](SearchAlgorithm):
+    @abstractmethod
+    def _create_frontier(self, problem: P) -> Frontier:
+        """Create the frontier to solve the problem."""
+        pass
+
+    def step_solve(self, problem: P) -> Iterator[SearchNode]:
+        """
+        Method for finding a solution from the initial state to the goal state.
+
+        Args:
+            problem (P): the problem
+
+        Returns:
+            solution (iterator(SearchNode)): steps to reach the goal
+
+        """
+        frontier = self._create_frontier(problem)
+        start_node = SearchNode(state=problem.initial_state)
+        frontier.push(start_node)
+
+        explored = set()
+        visited_nodes = []
+        steps = 0
+
+        while frontier and steps < self._max_steps:
+            node = frontier.pop()
+
+            if node.state in explored:
+                continue
+
+            explored.add(node.state)
+            visited_nodes.append(node)
+            steps += 1
+
+            if problem.is_goal(node.state):
+                break
+
+            for action in problem.actions(node.state):
+                next_state = problem.result(node.state, action)
+                if next_state not in explored:
+                    new_cost = node.path_cost + problem.step_cost(
+                        node.state, action, next_state
+                    )
+                    child = SearchNode(
+                        state=next_state,
+                        parent=node,
+                        action=action,
+                        path_cost=new_cost,
+                        depth=node.depth + 1,
+                    )
+                    frontier.push(child)
+
+        return iter(visited_nodes)
+
+    def _execute(self, problem: P) -> SearchResult:
+        """
+        Method producing the SearchResult object of the problem.
+
+        Args:
+            problem (P): the problem
+
+        Returns:
+            result (SearchResult): result & statistics of the solution
+
+        """
+        start_time = time.perf_counter()
+
+        explored_trace = []
+        goal_node = None
+
+        for node in self.step_solve(problem):
+            explored_trace.append(node.state)
+            if problem.is_goal(node.state):
+                goal_node = node
+                break
+
+        elapsed_time = time.perf_counter() - start_time
+
+        if goal_node is not None:
+            return SearchResult(
+                algorithm_name=self.name(),
+                success=True,
+                nodes_expanded=len(explored_trace),
+                elapsed_time=elapsed_time,
+                steps=goal_node.reconstruct_steps(),
+                total_cost=goal_node.path_cost,
+                explored_trace=tuple(explored_trace),
+            )
+
+        return SearchResult(
+            algorithm_name=self.name(),
+            success=False,
+            nodes_expanded=len(explored_trace),
+            elapsed_time=elapsed_time,
+            steps=(),
+            total_cost=0.0,
+            explored_trace=tuple(explored_trace),
+        )
