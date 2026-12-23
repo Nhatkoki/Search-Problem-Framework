@@ -4,9 +4,10 @@ from collections.abc import Iterator
 
 from search_framework.algorithms.frontier import Frontier
 from search_framework.core.models import SearchNode, SearchResult
+from search_framework.problems.base import SearchProblem
 
 
-class SearchAlgorithm[P,R](ABC):
+class SearchAlgorithm[P, R](ABC):
     total_runs: int = 0
 
     def __init__(self, max_steps: int) -> None:
@@ -53,13 +54,15 @@ class SearchAlgorithm[P,R](ABC):
         pass
 
 
-class GraphSearch[S, A, P](SearchAlgorithm):
+class GraphSearch[S, A](SearchAlgorithm[SearchProblem[S, A], SearchResult[S, A]]):
     @abstractmethod
-    def _create_frontier(self, problem: P) -> Frontier:
+    def _create_frontier(self, problem: SearchProblem[S, A]) -> Frontier[S, A]:
         """Create the frontier to solve the problem."""
         pass
 
-    def step_solve(self, problem: P) -> Iterator[SearchNode]:
+    def step_solve(
+        self, problem: SearchProblem[S, A]
+    ) -> Iterator[SearchNode[S, A]]:
         """
         Method for finding a solution from the initial state to the goal state.
 
@@ -71,11 +74,11 @@ class GraphSearch[S, A, P](SearchAlgorithm):
 
         """
         frontier = self._create_frontier(problem)
-        start_node = SearchNode(state=problem.initial_state)
+        start_node: SearchNode[S, A] = SearchNode(state=problem.initial_state)
         frontier.push(start_node)
 
-        explored = set()
-        visited_nodes = []
+        explored: set[S] = set()
+        visited_nodes: list[SearchNode[S, A]] = []
         steps = 0
 
         while frontier and steps < self._max_steps:
@@ -108,7 +111,7 @@ class GraphSearch[S, A, P](SearchAlgorithm):
 
         return iter(visited_nodes)
 
-    def _execute(self, problem: P) -> SearchResult:
+    def _execute(self, problem: SearchProblem[S, A]) -> SearchResult[S, A]:
         """
         Method producing the SearchResult object of the problem.
 
@@ -121,8 +124,8 @@ class GraphSearch[S, A, P](SearchAlgorithm):
         """
         start_time = time.perf_counter()
 
-        explored_trace = []
-        goal_node = None
+        explored_trace: list[S] = []
+        goal_node: SearchNode[S, A] | None = None
 
         for node in self.step_solve(problem):
             explored_trace.append(node.state)
