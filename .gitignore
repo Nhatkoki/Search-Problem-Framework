@@ -223,7 +223,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Tai lieu noi bo
+# Internal documents
 private_doc/
 
 .vscode/

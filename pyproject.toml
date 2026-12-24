@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "search-framework"
 version = "0.1.0"
-description = "Search Problem Framework - Đồ án cuối kì OOP (Đề tại 7)"
+description = "Search Problem Framework - OOP final project (Topic 7)"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
