@@ -1,4 +1,4 @@
-"""Các heuristic cho bài toán 8-puzzle."""
+"""Heuristics for the 8-puzzle problem."""
 
 from __future__ import annotations
 
@@ -11,10 +11,17 @@ from search_framework.problems.heuristics.base import Heuristic
 
 
 class MisplacedTilesHeuristic(Heuristic[tuple[int, ...], EightPuzzleProblem]):
-    """Đếm số ô khác vị trí đích, không tính ô trống."""
+    """Count tiles that are not in their goal positions, excluding the blank."""
 
     def __init__(self, goal_board: tuple[int, ...] = DEFAULT_GOAL_BOARD) -> None:
-        """Tạo heuristic với bảng đích mặc định hoặc do người dùng cung cấp."""
+        """Initialize the heuristic with a validated goal board.
+
+        Args:
+            goal_board: Target board; defaults to the standard solved board.
+
+        Raises:
+            ValueError: If goal_board is not a valid 3-by-3 board.
+        """
         goal_board = tuple(goal_board)
         _validate_board(goal_board, "goal_board")
         self._goal_board = goal_board
@@ -24,7 +31,18 @@ class MisplacedTilesHeuristic(Heuristic[tuple[int, ...], EightPuzzleProblem]):
         state: tuple[int, ...],
         problem: EightPuzzleProblem,
     ) -> float:
-        """Trả về số ô đang sai vị trí."""
+        """Return the number of misplaced numbered tiles.
+
+        Args:
+            state: Board state to evaluate.
+            problem: Puzzle associated with the state.
+
+        Returns:
+            Number of misplaced tiles as a float.
+
+        Raises:
+            ValueError: If state is not a valid 3-by-3 board.
+        """
         _validate_board(state, "state")
         misplaced = sum(
             1
@@ -35,10 +53,17 @@ class MisplacedTilesHeuristic(Heuristic[tuple[int, ...], EightPuzzleProblem]):
 
 
 class ManhattanPuzzleHeuristic(Heuristic[tuple[int, ...], EightPuzzleProblem]):
-    """Tính tổng khoảng cách Manhattan tới bảng đích."""
+    """Sum the Manhattan distances of the tiles to their goal positions."""
 
     def __init__(self, goal_board: tuple[int, ...] = DEFAULT_GOAL_BOARD) -> None:
-        """Tạo heuristic với bảng đích mặc định hoặc do người dùng cung cấp."""
+        """Initialize the heuristic with a validated goal board.
+
+        Args:
+            goal_board: Target board; defaults to the standard solved board.
+
+        Raises:
+            ValueError: If goal_board is not a valid 3-by-3 board.
+        """
         goal_board = tuple(goal_board)
         _validate_board(goal_board, "goal_board")
         self._goal_positions = {
@@ -50,7 +75,18 @@ class ManhattanPuzzleHeuristic(Heuristic[tuple[int, ...], EightPuzzleProblem]):
         state: tuple[int, ...],
         problem: EightPuzzleProblem,
     ) -> float:
-        """Trả về tổng khoảng cách Manhattan của các ô số."""
+        """Return the total Manhattan distance of all numbered tiles.
+
+        Args:
+            state: Board state to evaluate.
+            problem: Puzzle associated with the state.
+
+        Returns:
+            Sum of tile distances as a float, excluding the blank tile.
+
+        Raises:
+            ValueError: If state is not a valid 3-by-3 board.
+        """
         _validate_board(state, "state")
         distance = sum(
             abs(row - self._goal_positions[tile][0])
