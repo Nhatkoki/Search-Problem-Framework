@@ -1,4 +1,4 @@
-"""Các tiện ích điều phối thuật toán tìm kiếm."""
+"""Search algorithm orchestration utilities."""
 
 from search_framework.orchestration.solver import SearchSolver
 
