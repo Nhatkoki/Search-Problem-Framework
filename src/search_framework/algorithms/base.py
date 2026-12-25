@@ -1,6 +1,7 @@
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
+from typing import cast
 
 from search_framework.algorithms.frontier import Frontier
 from search_framework.core.models import SearchNode, SearchResult
@@ -10,7 +11,7 @@ from search_framework.problems.base import SearchProblem
 class SearchAlgorithm[P, R](ABC):
     total_runs: int = 0
 
-    def __init__(self, max_steps: int) -> None:
+    def __init__(self, max_steps: int = 10_000) -> None:
         if max_steps <= 0:
             raise ValueError("max_steps must be positive.")
         self._max_steps = max_steps
@@ -54,15 +55,13 @@ class SearchAlgorithm[P, R](ABC):
         pass
 
 
-class GraphSearch[S, A](SearchAlgorithm[SearchProblem[S, A], SearchResult[S, A]]):
+class GraphSearch[S, A, P](SearchAlgorithm[P, SearchResult[S, A]]):
     @abstractmethod
-    def _create_frontier(self, problem: SearchProblem[S, A]) -> Frontier[S, A]:
+    def _create_frontier(self, problem: P) -> Frontier[S, A]:
         """Create the frontier to solve the problem."""
         pass
 
-    def step_solve(
-        self, problem: SearchProblem[S, A]
-    ) -> Iterator[SearchNode[S, A]]:
+    def step_solve(self, problem: P) -> Iterator[SearchNode[S, A]]:
         """
         Method for finding a solution from the initial state to the goal state.
 
@@ -73,8 +72,9 @@ class GraphSearch[S, A](SearchAlgorithm[SearchProblem[S, A], SearchResult[S, A]]
             solution (iterator(SearchNode)): steps to reach the goal
 
         """
+        search_problem = cast(SearchProblem[S, A], problem)
         frontier = self._create_frontier(problem)
-        start_node: SearchNode[S, A] = SearchNode(state=problem.initial_state)
+        start_node: SearchNode[S, A] = SearchNode(state=search_problem.initial_state)
         frontier.push(start_node)
 
         explored: set[S] = set()
@@ -91,13 +91,13 @@ class GraphSearch[S, A](SearchAlgorithm[SearchProblem[S, A], SearchResult[S, A]]
             visited_nodes.append(node)
             steps += 1
 
-            if problem.is_goal(node.state):
+            if search_problem.is_goal(node.state):
                 break
 
-            for action in problem.actions(node.state):
-                next_state = problem.result(node.state, action)
+            for action in search_problem.actions(node.state):
+                next_state = search_problem.result(node.state, action)
                 if next_state not in explored:
-                    new_cost = node.path_cost + problem.step_cost(
+                    new_cost = node.path_cost + search_problem.step_cost(
                         node.state, action, next_state
                     )
                     child = SearchNode(
@@ -111,7 +111,7 @@ class GraphSearch[S, A](SearchAlgorithm[SearchProblem[S, A], SearchResult[S, A]]
 
         return iter(visited_nodes)
 
-    def _execute(self, problem: SearchProblem[S, A]) -> SearchResult[S, A]:
+    def _execute(self, problem: P) -> SearchResult[S, A]:
         """
         Method producing the SearchResult object of the problem.
 
@@ -122,6 +122,7 @@ class GraphSearch[S, A](SearchAlgorithm[SearchProblem[S, A], SearchResult[S, A]]
             result (SearchResult): result & statistics of the solution
 
         """
+        search_problem = cast(SearchProblem[S, A], problem)
         start_time = time.perf_counter()
 
         explored_trace: list[S] = []
@@ -129,7 +130,7 @@ class GraphSearch[S, A](SearchAlgorithm[SearchProblem[S, A], SearchResult[S, A]]
 
         for node in self.step_solve(problem):
             explored_trace.append(node.state)
-            if problem.is_goal(node.state):
+            if search_problem.is_goal(node.state):
                 goal_node = node
                 break
 
