@@ -4,8 +4,17 @@ from collections.abc import Iterator
 from typing import cast
 
 from search_framework.algorithms.frontier import Frontier
-from search_framework.core.models import SearchNode, SearchResult
-from search_framework.problems.base import SearchProblem
+from search_framework.core.models import (
+    GameSearchResult,
+    OptimizationResult,
+    SearchNode,
+    SearchResult,
+)
+from search_framework.problems.base import (
+    AdversarialGame,
+    OptimizationProblem,
+    SearchProblem,
+)
 
 
 class SearchAlgorithm[P, R](ABC):
@@ -78,7 +87,6 @@ class GraphSearch[S, A, P](SearchAlgorithm[P, SearchResult[S, A]]):
         frontier.push(start_node)
 
         explored: set[S] = set()
-        visited_nodes: list[SearchNode[S, A]] = []
         steps = 0
 
         while frontier and steps < self._max_steps:
@@ -88,8 +96,8 @@ class GraphSearch[S, A, P](SearchAlgorithm[P, SearchResult[S, A]]):
                 continue
 
             explored.add(node.state)
-            visited_nodes.append(node)
             steps += 1
+            yield node
 
             if search_problem.is_goal(node.state):
                 break
@@ -108,8 +116,6 @@ class GraphSearch[S, A, P](SearchAlgorithm[P, SearchResult[S, A]]):
                         depth=node.depth + 1,
                     )
                     frontier.push(child)
-
-        return iter(visited_nodes)
 
     def _execute(self, problem: P) -> SearchResult[S, A]:
         """
@@ -156,3 +162,55 @@ class GraphSearch[S, A, P](SearchAlgorithm[P, SearchResult[S, A]]):
             total_cost=0.0,
             explored_trace=tuple(explored_trace),
         )
+
+
+class LocalSearch[S](
+    SearchAlgorithm[OptimizationProblem[S], OptimizationResult[S]]
+):
+    """Abstract base class for local search optimization algorithms."""
+
+    def __init__(
+        self, max_steps: int = 10_000, seed: int | None = None
+    ) -> None:
+        super().__init__(max_steps)
+        self._seed: int | None = seed
+
+    @abstractmethod
+    def _execute(
+        self, problem: OptimizationProblem[S]
+    ) -> OptimizationResult[S]:
+        """Run local search on the given optimization problem."""
+        pass
+
+
+class AdversarialSearch[S, A](
+    SearchAlgorithm[AdversarialGame[S, A], GameSearchResult[A]]
+):
+    """Abstract base class for adversarial game search algorithms."""
+
+    def __init__(self, max_depth: int = 9, max_steps: int = 10_000) -> None:
+        super().__init__(max_steps)
+        if max_depth <= 0:
+            raise ValueError("max_depth must be positive.")
+        self._max_depth = max_depth
+
+    @property
+    def max_depth(self) -> int:
+        """
+        Property - getter method for max_depth attribute.
+
+        Args:
+            None
+
+        Returns:
+            max_depth (int): maximum search depth in the game tree
+
+        """
+        return self._max_depth
+
+    @abstractmethod
+    def _execute(
+        self, problem: AdversarialGame[S, A]
+    ) -> GameSearchResult[A]:
+        """Run adversarial search on the given game."""
+        pass
