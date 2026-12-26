@@ -171,13 +171,13 @@ class PriorityFrontier[S, A]:
 
     def pop(self) -> SearchNode[S, A]:
         """
-        Method for popping the next SearchNode object of the FIFOFrontier object.
+        Method for popping the next SearchNode object of the PriorityFrontier object.
 
         Args:
             None
 
         Returns:
-            node (SearchNode): the next SearchNode object in the FIFOFrontier object
+            node (SearchNode): the next SearchNode object in the PriorityFrontier object
 
         """
         node = heapq.heappop(self._heap)[2]
