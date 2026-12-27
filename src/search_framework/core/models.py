@@ -28,7 +28,7 @@ class SearchStep[S, A]:
 
     def __post_init__(self) -> None:
         if self.step_cost < 0:
-            raise ValueError("step_cost phải >= 0")
+            raise ValueError("step_cost >= 0")
 
 
 class SearchNode[S, A]:
@@ -41,10 +41,10 @@ class SearchNode[S, A]:
         depth: int = 0,
     ) -> None:
         if path_cost < 0:
-            raise ValueError("path_cost phải >= 0")
+            raise ValueError("path_cost >= 0")
         
         if depth < 0:
-            raise ValueError("depth phải >= 0")
+            raise ValueError("depth >= 0")
         
         self._state = state
         self._parent = parent
