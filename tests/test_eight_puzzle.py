@@ -90,3 +90,17 @@ def test_puzzle_heuristics_return_expected_distances() -> None:
     assert ManhattanPuzzleHeuristic()(problem.initial_state, problem) == 4.0
     assert MisplacedTilesHeuristic()(problem.goal_board, problem) == 0.0
     assert ManhattanPuzzleHeuristic()(problem.goal_board, problem) == 0.0
+
+
+def test_puzzle_heuristics_use_the_problem_goal_board() -> None:
+    """Evaluate distances relative to a non-default puzzle goal."""
+    goal_board = (1, 2, 3, 4, 5, 6, 8, 7, 0)
+    problem = EightPuzzleProblem(
+        (1, 2, 3, 4, 5, 0, 8, 7, 6),
+        goal_board=goal_board,
+    )
+
+    assert MisplacedTilesHeuristic()(goal_board, problem) == 0.0
+    assert ManhattanPuzzleHeuristic()(goal_board, problem) == 0.0
+    assert MisplacedTilesHeuristic()(problem.initial_state, problem) == 1.0
+    assert ManhattanPuzzleHeuristic()(problem.initial_state, problem) == 1.0

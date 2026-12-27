@@ -97,11 +97,11 @@ class EightPuzzleProblem(SearchProblem[tuple[int, ...], str]):
         return self._goal_board
 
     @classmethod
-    def from_file(cls, path: Path | str) -> EightPuzzleProblem:
+    def from_file(cls, filepath: Path) -> EightPuzzleProblem:
         """Read and validate a 3-by-3 board from a text file.
 
         Args:
-            path: Path to the text file containing three rows of tile values.
+            filepath: Path to the text file containing three rows of tile values.
 
         Returns:
             A puzzle initialized with the board from the file.
@@ -110,7 +110,7 @@ class EightPuzzleProblem(SearchProblem[tuple[int, ...], str]):
             ValueError: If the file has an invalid shape, contains non-integer
                 values, or describes an invalid or unsolvable board.
         """
-        lines = Path(path).read_text(encoding="utf-8").splitlines()
+        lines = filepath.read_text(encoding="utf-8").splitlines()
         if len(lines) != 3:
             raise ValueError("The 8-puzzle file must contain exactly 3 lines")
 
